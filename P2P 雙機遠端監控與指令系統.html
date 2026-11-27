@@ -1,0 +1,1824 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>P2P 雙機遠端監控與指令系統</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg-base: #0b1120;
+      --bg-surface: #131c31;
+      --bg-elevated: #1c2842;
+      --border: #2a3958;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --accent-blue: #3b82f6;
+      --accent-blue-hover: #2563eb;
+      --accent-emerald: #10b981;
+      --accent-emerald-hover: #059669;
+      --accent-amber: #f59e0b;
+      --accent-red: #ef4444;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px;
+      padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    }
+
+    /* Header & Status */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: 0.02em;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--text-secondary);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    .brand-dot.online {
+      background: var(--accent-emerald);
+      box-shadow: 0 0 10px var(--accent-emerald);
+    }
+
+    .brand-dot.connecting {
+      background: var(--accent-amber);
+      box-shadow: 0 0 10px var(--accent-amber);
+    }
+
+    .brand-dot.error {
+      background: var(--accent-red);
+      box-shadow: 0 0 10px var(--accent-red);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    /* Cards */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      margin: 0 0 8px 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    .card-subtitle {
+      margin: 0 0 20px 0;
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    /* Form Controls */
+    .input-group {
+      margin-bottom: 18px;
+    }
+
+    .input-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: var(--text-primary);
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    input[type="text"],
+    textarea,
+    select {
+      width: 100%;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      font-size: 1rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus,
+    textarea:focus,
+    select:focus {
+      border-color: var(--accent-blue);
+    }
+
+    .hint-text {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      margin-top: 6px;
+    }
+
+    .hint-text.error {
+      color: var(--accent-red);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      color: #ffffff;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      transition: transform 0.1s, background 0.2s, opacity 0.2s;
+      min-height: 44px;
+      text-align: center;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-blue-hover);
+    }
+
+    .btn-emerald {
+      background: var(--accent-emerald);
+      border-color: var(--accent-emerald);
+      color: #042f2e;
+    }
+
+    .btn-emerald:hover:not(:disabled) {
+      background: var(--accent-emerald-hover);
+      color: #ffffff;
+    }
+
+    .btn-amber {
+      background: var(--accent-amber);
+      border-color: var(--accent-amber);
+      color: #1e1b4b;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+
+    .btn-sm {
+      padding: 8px 12px;
+      font-size: 0.84rem;
+      min-height: 36px;
+    }
+
+    .role-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    @media (min-width: 640px) {
+      .role-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .role-btn {
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 18px;
+      text-align: left;
+      gap: 6px;
+    }
+
+    .role-btn-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .role-btn-desc {
+      font-size: 0.82rem;
+      font-weight: 400;
+      opacity: 0.9;
+    }
+
+    /* Video Viewport */
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      background: #000000;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      aspect-ratio: 16 / 9;
+      max-height: 70vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .video-wrapper.receiver-stage {
+      aspect-ratio: auto;
+      height: 56vh;
+      min-height: 280px;
+      max-height: 75vh;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .video-overlay-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      gap: 8px;
+    }
+
+    .video-badge {
+      pointer-events: auto;
+      background: rgba(11, 17, 32, 0.78);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+      font-size: 0.76rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .video-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      font-size: 0.92rem;
+      padding: 20px;
+      text-align: center;
+      background: rgba(0, 0, 0, 0.65);
+    }
+
+    /* Control Grid */
+    .control-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    @media (min-width: 640px) {
+      .control-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    /* Status & Logs */
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .meta-box {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+
+    .meta-key {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      margin-bottom: 2px;
+    }
+
+    .meta-val {
+      font-size: 0.92rem;
+      font-weight: 600;
+      word-break: break-word;
+    }
+
+    pre.json-viewer {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+      color: #a7f3d0;
+      overflow-x: auto;
+      max-height: 260px;
+      margin: 10px 0 0 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .log-list {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      max-height: 150px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      margin-top: 12px;
+    }
+
+    .log-entry {
+      margin-bottom: 4px;
+    }
+
+    .log-entry:last-child {
+      margin-bottom: 0;
+    }
+
+    /* OLED Blackout Mode */
+    #oled-blackout {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: #000000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    .oled-hint {
+      color: #262626;
+      font-size: 0.85rem;
+      text-align: center;
+      transition: color 0.25s;
+    }
+
+    .oled-hint.revealed {
+      color: #737373;
+    }
+
+    #oled-exit-btn {
+      margin-top: 18px;
+      background: #171717;
+      color: #a3a3a3;
+      border: 1px solid #333333;
+      padding: 12px 22px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    /* Toast */
+    #toast-container {
+      position: fixed;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: min(92vw, 420px);
+      pointer-events: none;
+    }
+
+    .toast {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-left: 4px solid var(--accent-blue);
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.88rem;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+      animation: fadeSlideUp 0.2s ease-out;
+    }
+
+    .toast.success { border-left-color: var(--accent-emerald); }
+    .toast.error { border-left-color: var(--accent-red); }
+    .toast.warn { border-left-color: var(--accent-amber); }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span id="status-dot" class="brand-dot"></span>
+        <span>P2P 雙機遠端監控系統</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <span id="connection-badge" class="status-pill">未連線</span>
+        <button id="btn-reset-role" class="btn btn-danger btn-sm hidden" type="button">結束並返回</button>
+      </div>
+    </header>
+
+    <!-- View 1: Launch Screen -->
+    <section id="view-launch" class="card">
+      <h1 class="card-title">免伺服器 WebRTC 點對點連線</h1>
+      <p class="card-subtitle">
+        影像與指令全程走點對點（P2P）加密通道，不經過第三方儲存伺服器。請在兩台裝置輸入完全相同的專屬配對碼。
+      </p>
+
+      <div id="https-warning" class="hint-text error hidden" style="margin-bottom: 14px; padding: 10px; background: rgba(239,68,68,0.12); border-radius: 8px;">
+        偵測到目前非 HTTPS 安全環境（且非 localhost），瀏覽器可能會封鎖相機與麥克風權限。請部署至 GitHub Pages 或 Cloudflare Pages 取得 HTTPS 網址。
+      </div>
+
+      <div class="input-group">
+        <label class="input-label" for="pairing-code">
+          <span>自訂專屬配對碼（至少 8 碼）</span>
+          <span id="code-length-badge" style="font-size: 0.78rem; color: var(--text-secondary);">0 / 8+ 碼</span>
+        </label>
+        <div class="input-row">
+          <input
+            id="pairing-code"
+            type="text"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="例如：MyHomeCam2026"
+          />
+          <button id="btn-gen-code" class="btn btn-sm" type="button" style="white-space: nowrap;">隨機產生</button>
+        </div>
+        <div id="code-error" class="hint-text">建議使用英數字混合作為專屬配對碼，長度需至少 8 碼以防他人碰撞連入。</div>
+      </div>
+
+      <div class="role-grid">
+        <button id="btn-role-host" class="btn btn-emerald role-btn" type="button">
+          <span class="role-btn-title">設為【舊手機】（提供鏡頭與運算）</span>
+          <span class="role-btn-desc">自動開啟後鏡頭、防休眠鎖定，待機接收遠端截圖、硬體控制與運算指令。</span>
+        </button>
+        <button id="btn-role-ctrl" class="btn btn-primary role-btn" type="button">
+          <span class="role-btn-title">設為【主力手機】（遠端監看與控制）</span>
+          <span class="role-btn-desc">全螢幕即時監看、切換鏡頭、補光燈、高畫質截圖下載與遠端運算測試。</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- View 2: Host (Old Phone) -->
+    <section id="view-host" class="hidden">
+      <div class="card" style="padding: 16px;">
+        <div class="video-wrapper">
+          <video id="host-video" autoplay playsinline webkit-playsinline muted></video>
+          <div class="video-overlay-top">
+            <span class="video-badge">舊手機端（本地預覽）</span>
+            <span id="host-wakelock-badge" class="video-badge">防休眠：檢查中</span>
+          </div>
+        </div>
+
+        <div class="meta-grid">
+          <div class="meta-box">
+            <div class="meta-key">配對碼 / Peer ID</div>
+            <div id="host-peer-info" class="meta-val">-</div>
+          </div>
+          <div class="meta-box">
+            <div class="meta-key">目前鏡頭</div>
+            <div id="host-camera-info" class="meta-val">後鏡頭 (environment)</div>
+          </div>
+          <div class="meta-box">
+            <div class="meta-key">遠端連線數</div>
+            <div id="host-conn-info" class="meta-val">等待主力手機連入...</div>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap;">
+          <button id="btn-oled-mode" class="btn btn-amber" type="button" style="flex: 1;">
+            全黑省電遮罩模式（OLED 降耗）
+          </button>
+          <button id="btn-host-switch-cam" class="btn" type="button">
+            本機切換鏡頭
+          </button>
+        </div>
+
+        <div id="host-logs" class="log-list"></div>
+      </div>
+    </section>
+
+    <!-- View 3: Controller (Main Phone) -->
+    <section id="view-ctrl" class="hidden">
+      <div class="card" style="padding: 16px;">
+        <div id="ctrl-video-wrapper" class="video-wrapper receiver-stage">
+          <video id="ctrl-video" autoplay playsinline webkit-playsinline muted></video>
+          <div id="ctrl-video-placeholder" class="video-overlay-top" style="inset:0; top:0; left:0; right:0; pointer-events:none;">
+            <div class="video-placeholder">
+              <div id="ctrl-wait-text">正在尋找舊手機並建立 P2P 連線...</div>
+            </div>
+          </div>
+          <div class="video-overlay-top">
+            <span id="ctrl-stream-badge" class="video-badge">等待影像流</span>
+            <div style="display: flex; gap: 6px; pointer-events: auto;">
+              <button id="btn-toggle-audio" class="btn btn-sm" type="button" style="padding: 4px 10px; min-height: 28px; font-size: 0.76rem;">聲音：靜音</button>
+              <button id="btn-fullscreen" class="btn btn-sm" type="button" style="padding: 4px 10px; min-height: 28px; font-size: 0.76rem;">全螢幕</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hardware Control Panel -->
+        <div class="control-grid">
+          <button id="btn-remote-switch-cam" class="btn btn-primary" type="button">切換前後鏡頭</button>
+          <button id="btn-remote-torch" class="btn" type="button">補光燈：關</button>
+          <button id="btn-remote-snapshot" class="btn btn-emerald" type="button">高畫質截圖下載</button>
+          <button id="btn-remote-status" class="btn" type="button">查詢舊手機狀態</button>
+        </div>
+
+        <!-- Host Status Readout -->
+        <div id="ctrl-status-panel" class="meta-grid hidden">
+          <div class="meta-box">
+            <div class="meta-key">電池電量</div>
+            <div id="stat-battery" class="meta-val">-</div>
+          </div>
+          <div class="meta-box">
+            <div class="meta-key">網路連線狀態</div>
+            <div id="stat-network" class="meta-val">-</div>
+          </div>
+          <div class="meta-box">
+            <div class="meta-key">影像解析度 / 鏡頭</div>
+            <div id="stat-camera" class="meta-val">-</div>
+          </div>
+          <div class="meta-box">
+            <div class="meta-key">往返延遲 / 防休眠</div>
+            <div id="stat-latency" class="meta-val">-</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Remote Compute Test Panel -->
+      <div class="card" style="padding: 18px;">
+        <h2 class="card-title" style="font-size: 1.05rem;">遠端運算測試區</h2>
+        <p class="card-subtitle" style="margin-bottom: 12px; font-size: 0.84rem;">
+          透過 DataChannel 發送 JSON 指令至舊手機端執行，並即時回傳處理結果。
+        </p>
+
+        <div class="input-group" style="margin-bottom: 12px;">
+          <label class="input-label" for="compute-task-type">指令類型</label>
+          <select id="compute-task-type">
+            <option value="timestamp_calc">時間戳記與網路延遲基準計算</option>
+            <option value="fetch_api">指定公開 HTTPS API 資料抓取（CORS 支援）</option>
+            <option value="custom_json">自訂 JSON Payload 運算測試</option>
+          </select>
+        </div>
+
+        <div id="compute-api-row" class="input-group hidden" style="margin-bottom: 12px;">
+          <label class="input-label" for="compute-api-url">目標 API 網址（HTTPS）</label>
+          <input id="compute-api-url" type="text" value="https://api.ipify.org?format=json" placeholder="https://api.ipify.org?format=json" />
+        </div>
+
+        <div id="compute-custom-row" class="input-group hidden" style="margin-bottom: 12px;">
+          <label class="input-label" for="compute-custom-payload">自訂 JSON 內容</label>
+          <textarea id="compute-custom-payload" rows="3">{"action": "prime_check", "number": 104729}</textarea>
+        </div>
+
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <button id="btn-run-compute" class="btn btn-primary" type="button">發送運算指令</button>
+          <button id="btn-reconnect-manual" class="btn btn-sm" type="button">強制重連</button>
+        </div>
+
+        <pre id="compute-result" class="json-viewer">{ "info": "尚未執行遠端運算指令" }</pre>
+        <div id="ctrl-logs" class="log-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- OLED Blackout Overlay -->
+  <div id="oled-blackout" class="hidden">
+    <div id="oled-hint-text" class="oled-hint">
+      全黑省電模式運行中（WebRTC 與防休眠保持啟動）<br />
+      輕觸螢幕任意處以顯示解除按鈕
+    </div>
+    <button id="oled-exit-btn" class="hidden" type="button">退出全黑省電模式</button>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. Constants & Global State
+      // =========================================================
+      const ICE_SERVERS = [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' },
+        { urls: 'stun:stun3.l.google.com:19302' },
+        { urls: 'stun:stun4.l.google.com:19302' },
+        { urls: 'stun:global.stun.twilio.com:3478' }
+      ];
+
+      const PEER_CONFIG = {
+        debug: 1,
+        config: {
+          iceServers: ICE_SERVERS,
+          iceCandidatePoolSize: 4
+        }
+      };
+
+      const MIN_CODE_LENGTH = 8;
+      const CHUNK_SIZE = 16384; // 16KB chunks for cross-browser DataChannel stability
+
+      const state = {
+        role: null, // 'host' | 'ctrl'
+        pairingCode: '',
+        peer: null,
+        isDestroyed: false,
+        reconnectTimer: null,
+        reconnectAttempts: 0,
+        heartbeatTimer: null,
+        lastPongAt: 0,
+
+        // Host state
+        localStream: null,
+        facingMode: 'environment',
+        torchOn: false,
+        wakeLock: null,
+        hostConnections: new Map(), // peerId -> { conn, call }
+        oledTimer: null,
+
+        // Controller state
+        ctrlConn: null,
+        ctrlCall: null,
+        remoteStream: null,
+        audioMuted: true,
+        remoteTorchOn: false,
+        snapshotBuffers: new Map() // id -> { chunks: [], received: 0, total: N }
+      };
+
+      // =========================================================
+      // 2. DOM Elements
+      // =========================================================
+      const el = {
+        statusDot: document.getElementById('status-dot'),
+        connBadge: document.getElementById('connection-badge'),
+        btnResetRole: document.getElementById('btn-reset-role'),
+
+        viewLaunch: document.getElementById('view-launch'),
+        viewHost: document.getElementById('view-host'),
+        viewCtrl: document.getElementById('view-ctrl'),
+
+        httpsWarning: document.getElementById('https-warning'),
+        pairingInput: document.getElementById('pairing-code'),
+        codeLenBadge: document.getElementById('code-length-badge'),
+        codeError: document.getElementById('code-error'),
+        btnGenCode: document.getElementById('btn-gen-code'),
+        btnRoleHost: document.getElementById('btn-role-host'),
+        btnRoleCtrl: document.getElementById('btn-role-ctrl'),
+
+        // Host
+        hostVideo: document.getElementById('host-video'),
+        hostWakeBadge: document.getElementById('host-wakelock-badge'),
+        hostPeerInfo: document.getElementById('host-peer-info'),
+        hostCamInfo: document.getElementById('host-camera-info'),
+        hostConnInfo: document.getElementById('host-conn-info'),
+        btnOledMode: document.getElementById('btn-oled-mode'),
+        btnHostSwitchCam: document.getElementById('btn-host-switch-cam'),
+        hostLogs: document.getElementById('host-logs'),
+
+        // OLED
+        oledOverlay: document.getElementById('oled-blackout'),
+        oledHint: document.getElementById('oled-hint-text'),
+        oledExitBtn: document.getElementById('oled-exit-btn'),
+
+        // Controller
+        ctrlVideoWrapper: document.getElementById('ctrl-video-wrapper'),
+        ctrlVideo: document.getElementById('ctrl-video'),
+        ctrlPlaceholder: document.getElementById('ctrl-video-placeholder'),
+        ctrlWaitText: document.getElementById('ctrl-wait-text'),
+        ctrlStreamBadge: document.getElementById('ctrl-stream-badge'),
+        btnToggleAudio: document.getElementById('btn-toggle-audio'),
+        btnFullscreen: document.getElementById('btn-fullscreen'),
+
+        btnRemoteSwitchCam: document.getElementById('btn-remote-switch-cam'),
+        btnRemoteTorch: document.getElementById('btn-remote-torch'),
+        btnRemoteSnapshot: document.getElementById('btn-remote-snapshot'),
+        btnRemoteStatus: document.getElementById('btn-remote-status'),
+
+        ctrlStatusPanel: document.getElementById('ctrl-status-panel'),
+        statBattery: document.getElementById('stat-battery'),
+        statNetwork: document.getElementById('stat-network'),
+        statCamera: document.getElementById('stat-camera'),
+        statLatency: document.getElementById('stat-latency'),
+
+        computeTaskType: document.getElementById('compute-task-type'),
+        computeApiRow: document.getElementById('compute-api-row'),
+        computeApiUrl: document.getElementById('compute-api-url'),
+        computeCustomRow: document.getElementById('compute-custom-row'),
+        computeCustomPayload: document.getElementById('compute-custom-payload'),
+        btnRunCompute: document.getElementById('btn-run-compute'),
+        btnReconnectManual: document.getElementById('btn-reconnect-manual'),
+        computeResult: document.getElementById('compute-result'),
+        ctrlLogs: document.getElementById('ctrl-logs'),
+        toastContainer: document.getElementById('toast-container')
+      };
+
+      // =========================================================
+      // 3. Utilities
+      // =========================================================
+      function showToast(msg, type = 'info') {
+        const div = document.createElement('div');
+        div.className = 'toast ' + type;
+        div.textContent = msg;
+        el.toastContainer.appendChild(div);
+        setTimeout(() => {
+          div.remove();
+        }, 3500);
+      }
+
+      function addLog(targetEl, msg) {
+        const time = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+        const entry = document.createElement('div');
+        entry.className = 'log-entry';
+        entry.textContent = `[${time}] ${msg}`;
+        targetEl.prepend(entry);
+        while (targetEl.children.length > 40) {
+          targetEl.removeChild(targetEl.lastChild);
+        }
+      }
+
+      function setStatus(status, label) {
+        el.statusDot.className = 'brand-dot ' + status;
+        el.connBadge.textContent = label;
+      }
+
+      function sanitizeCode(raw) {
+        return raw.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+      }
+
+      function validatePairingCode() {
+        const raw = el.pairingInput.value;
+        const clean = sanitizeCode(raw);
+        if (raw !== clean) {
+          el.pairingInput.value = clean;
+        }
+        const len = clean.length;
+        el.codeLenBadge.textContent = `${len} / ${MIN_CODE_LENGTH}+ 碼`;
+
+        if (len < MIN_CODE_LENGTH) {
+          el.codeError.textContent = `安全檢查：配對碼至少需 ${MIN_CODE_LENGTH} 碼（目前僅 ${len} 碼），僅允許英數字、底線與連字號。`;
+          el.codeError.className = 'hint-text error';
+          return null;
+        }
+
+        // Prevent trivial single-char repetition like "11111111" or "aaaaaaaa"
+        if (/^(.)\1+$/.test(clean)) {
+          el.codeError.textContent = '安全檢查：請勿使用重複單一字元作為配對碼，避免遭他人碰撞猜中。';
+          el.codeError.className = 'hint-text error';
+          return null;
+        }
+
+        el.codeError.textContent = '配對碼符合安全長度，可安全建立 P2P 通道。';
+        el.codeError.className = 'hint-text';
+        return clean;
+      }
+
+      function generateRandomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+        let out = '';
+        const arr = new Uint32Array(12);
+        window.crypto.getRandomValues(arr);
+        for (let i = 0; i < 12; i++) {
+          out += chars[arr[i] % chars.length];
+        }
+        el.pairingInput.value = out;
+        validatePairingCode();
+        try {
+          localStorage.setItem('p2p_cam_last_code', out);
+        } catch (_) {}
+      }
+
+      function hostPeerIdFromCode(code) {
+        return `p2pcam-host-${code}`;
+      }
+
+      function ctrlPeerIdFromCode(code) {
+        const suffix = Math.random().toString(36).slice(2, 6);
+        return `p2pcam-ctrl-${code}-${suffix}`;
+      }
+
+      function checkHttpsEnvironment() {
+        const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+        if (location.protocol !== 'https:' && !isLocal) {
+          el.httpsWarning.classList.remove('hidden');
+        }
+      }
+
+      // =========================================================
+      // 4. WakeLock & OLED Blackout (Host)
+      // =========================================================
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator)) {
+          el.hostWakeBadge.textContent = '防休眠：瀏覽器不支援';
+          return;
+        }
+        try {
+          state.wakeLock = await navigator.wakeLock.request('screen');
+          el.hostWakeBadge.textContent = '防休眠：已鎖定';
+          state.wakeLock.addEventListener('release', () => {
+            el.hostWakeBadge.textContent = '防休眠：已釋放';
+          });
+        } catch (err) {
+          el.hostWakeBadge.textContent = '防休眠：失敗';
+          addLog(el.hostLogs, `WakeLock 請求失敗: ${err.message}`);
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && state.role === 'host' && !state.isDestroyed) {
+          requestWakeLock();
+        }
+      });
+
+      function openOledBlackout() {
+        el.oledOverlay.classList.remove('hidden');
+        el.oledExitBtn.classList.add('hidden');
+        el.oledHint.classList.remove('revealed');
+        addLog(el.hostLogs, '已進入全黑省電遮罩模式');
+      }
+
+      function closeOledBlackout() {
+        el.oledOverlay.classList.add('hidden');
+        if (state.oledTimer) {
+          clearTimeout(state.oledTimer);
+          state.oledTimer = null;
+        }
+        addLog(el.hostLogs, '已退出全黑省電遮罩模式');
+      }
+
+      // =========================================================
+      // 5. Camera & Media Management (Host)
+      // =========================================================
+      async function startHostCamera(facing) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('瀏覽器不支援 getUserMedia，請確認已使用 HTTPS 網址開啟。');
+        }
+
+        // Stop existing tracks first (critical for iOS Safari & Android hardware lock)
+        if (state.localStream) {
+          state.localStream.getTracks().forEach(t => t.stop());
+        }
+
+        const videoConstraints = {
+          facingMode: { ideal: facing },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        };
+
+        let stream = null;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: videoConstraints,
+            audio: true
+          });
+        } catch (err) {
+          // Fallback to video-only if microphone permission is denied or unavailable
+          addLog(el.hostLogs, `音訊請求失敗 (${err.name})，改為純影像模式`);
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: videoConstraints,
+            audio: false
+          });
+        }
+
+        state.localStream = stream;
+        state.facingMode = facing;
+        state.torchOn = false;
+        el.hostVideo.srcObject = stream;
+        try {
+          await el.hostVideo.play();
+        } catch (_) {}
+
+        el.hostCamInfo.textContent = facing === 'environment' ? '後鏡頭 (environment)' : '前鏡頭 (user)';
+
+        // Replace video & audio tracks in all active peer calls seamlessly
+        const newVideoTrack = stream.getVideoTracks()[0] || null;
+        const newAudioTrack = stream.getAudioTracks()[0] || null;
+
+        state.hostConnections.forEach(entry => {
+          if (entry.call && entry.call.peerConnection) {
+            const senders = entry.call.peerConnection.getSenders();
+            if (newVideoTrack) {
+              const vSender = senders.find(s => s.track && s.track.kind === 'video');
+              if (vSender) vSender.replaceTrack(newVideoTrack).catch(() => {});
+            }
+            if (newAudioTrack) {
+              const aSender = senders.find(s => s.track && s.track.kind === 'audio');
+              if (aSender) aSender.replaceTrack(newAudioTrack).catch(() => {});
+            }
+          }
+        });
+
+        return stream;
+      }
+
+      async function toggleHostTorch(desiredState) {
+        if (!state.localStream) {
+          return { ok: false, supported: false, error: '相機尚未啟動' };
+        }
+        const videoTrack = state.localStream.getVideoTracks()[0];
+        if (!videoTrack) {
+          return { ok: false, supported: false, error: '找不到視訊軌道' };
+        }
+        const caps = typeof videoTrack.getCapabilities === 'function' ? videoTrack.getCapabilities() : {};
+        if (!caps || !caps.torch) {
+          return { ok: false, supported: false, torchOn: false, error: '此裝置或瀏覽器不支援網頁控制補光燈（例如 iOS Safari）' };
+        }
+        const target = typeof desiredState === 'boolean' ? desiredState : !state.torchOn;
+        try {
+          await videoTrack.applyConstraints({ advanced: [{ torch: target }] });
+          state.torchOn = target;
+          return { ok: true, supported: true, torchOn: state.torchOn };
+        } catch (err) {
+          return { ok: false, supported: true, torchOn: state.torchOn, error: err.message };
+        }
+      }
+
+      function captureHostSnapshot() {
+        const video = el.hostVideo;
+        if (!video || !video.videoWidth || !video.videoHeight) {
+          return { ok: false, error: '影像尚未準備完成' };
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        return {
+          ok: true,
+          width: canvas.width,
+          height: canvas.height,
+          dataUrl
+        };
+      }
+
+      async function collectHostStatus() {
+        let batteryInfo = '瀏覽器不支援 Battery API';
+        if (typeof navigator.getBattery === 'function') {
+          try {
+            const bat = await navigator.getBattery();
+            const pct = Math.round(bat.level * 100);
+            batteryInfo = `${pct}% (${bat.charging ? '充電中' : '未充電'})`;
+          } catch (_) {}
+        }
+
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        let netInfo = navigator.onLine ? '線上' : '離線';
+        if (conn) {
+          const parts = [];
+          if (conn.effectiveType) parts.push(conn.effectiveType.toUpperCase());
+          if (conn.type) parts.push(conn.type);
+          if (typeof conn.downlink === 'number') parts.push(`${conn.downlink} Mbps`);
+          if (parts.length > 0) netInfo += ` (${parts.join(' / ')})`;
+        }
+
+        const vw = el.hostVideo.videoWidth || 0;
+        const vh = el.hostVideo.videoHeight || 0;
+
+        return {
+          battery: batteryInfo,
+          network: netInfo,
+          online: navigator.onLine,
+          facingMode: state.facingMode,
+          torchOn: state.torchOn,
+          resolution: vw && vh ? `${vw}x${vh}` : '未知',
+          wakeLockActive: Boolean(state.wakeLock && !state.wakeLock.released),
+          userAgent: navigator.userAgent,
+          hostTimestamp: Date.now()
+        };
+      }
+
+      function sendChunkedSnapshot(conn, snap) {
+        const id = 'snap_' + Date.now();
+        const data = snap.dataUrl;
+        const total = Math.ceil(data.length / CHUNK_SIZE);
+        for (let i = 0; i < total; i++) {
+          const slice = data.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+          conn.send({
+            type: 'snapshot_chunk',
+            id,
+            index: i,
+            total,
+            width: snap.width,
+            height: snap.height,
+            data: slice
+          });
+        }
+      }
+
+      async function handleHostCommand(conn, msg) {
+        if (!msg || !msg.type) return;
+
+        if (msg.type === 'ping') {
+          conn.send({ type: 'pong', sentAt: msg.sentAt, hostAt: Date.now() });
+          return;
+        }
+
+        if (msg.type === 'ctrl_ready') {
+          addLog(el.hostLogs, `主力手機已連線 (${conn.peer})，開始推送影像流`);
+          if (state.localStream && state.peer && !state.peer.destroyed) {
+            const call = state.peer.call(conn.peer, state.localStream);
+            const entry = state.hostConnections.get(conn.peer) || { conn, call: null };
+            entry.call = call;
+            state.hostConnections.set(conn.peer, entry);
+            call.on('error', err => addLog(el.hostLogs, `視訊推流錯誤: ${err.message}`));
+          }
+          return;
+        }
+
+        if (msg.type === 'switch_camera') {
+          const nextFacing = state.facingMode === 'environment' ? 'user' : 'environment';
+          addLog(el.hostLogs, `執行遠端指令：切換至 ${nextFacing}`);
+          try {
+            await startHostCamera(nextFacing);
+            conn.send({
+              type: 'command_ack',
+              command: 'switch_camera',
+              ok: true,
+              facingMode: state.facingMode
+            });
+          } catch (err) {
+            conn.send({
+              type: 'command_ack',
+              command: 'switch_camera',
+              ok: false,
+              error: err.message
+            });
+          }
+          return;
+        }
+
+        if (msg.type === 'toggle_torch') {
+          addLog(el.hostLogs, '執行遠端指令：切換補光燈');
+          const res = await toggleHostTorch();
+          conn.send({
+            type: 'command_ack',
+            command: 'toggle_torch',
+            ...res
+          });
+          return;
+        }
+
+        if (msg.type === 'capture_snapshot') {
+          addLog(el.hostLogs, '執行遠端指令：高畫質截圖');
+          const snap = captureHostSnapshot();
+          if (!snap.ok) {
+            conn.send({ type: 'command_ack', command: 'capture_snapshot', ok: false, error: snap.error });
+          } else {
+            sendChunkedSnapshot(conn, snap);
+          }
+          return;
+        }
+
+        if (msg.type === 'get_status') {
+          addLog(el.hostLogs, '執行遠端指令：回傳系統狀態');
+          const status = await collectHostStatus();
+          conn.send({
+            type: 'status_result',
+            sentAt: msg.sentAt,
+            data: status
+          });
+          return;
+        }
+
+        if (msg.type === 'compute_task') {
+          addLog(el.hostLogs, `執行遠端運算指令: ${msg.taskType}`);
+          const startPerf = performance.now();
+          let result = {};
+
+          try {
+            if (msg.taskType === 'timestamp_calc') {
+              const now = Date.now();
+              result = {
+                ok: true,
+                taskType: 'timestamp_calc',
+                hostTimestampMs: now,
+                hostIsoTime: new Date(now).toISOString(),
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown',
+                oneWayOffsetMs: msg.sentAt ? (now - msg.sentAt) : null,
+                executionMs: +(performance.now() - startPerf).toFixed(2)
+              };
+            } else if (msg.taskType === 'fetch_api') {
+              const targetUrl = String(msg.url || '').trim();
+              if (!targetUrl.startsWith('https://')) {
+                throw new Error('僅允許抓取 https:// 開頭的公開 API');
+              }
+              const resp = await fetch(targetUrl);
+              const contentType = resp.headers.get('content-type') || '';
+              const body = contentType.includes('application/json') ? await resp.json() : await resp.text();
+              result = {
+                ok: resp.ok,
+                taskType: 'fetch_api',
+                url: targetUrl,
+                httpStatus: resp.status,
+                fetchedData: body,
+                executionMs: +(performance.now() - startPerf).toFixed(2)
+              };
+            } else if (msg.taskType === 'custom_json') {
+              const payload = msg.payload || {};
+              let computed = { echo: payload };
+              if (payload.action === 'prime_check' && typeof payload.number === 'number') {
+                const n = Math.floor(payload.number);
+                let isPrime = n > 1;
+                for (let i = 2; i * i <= n; i++) {
+                  if (n % i === 0) {
+                    isPrime = false;
+                    break;
+                  }
+                }
+                computed = { number: n, isPrime };
+              }
+              result = {
+                ok: true,
+                taskType: 'custom_json',
+                computed,
+                hostTimestampMs: Date.now(),
+                executionMs: +(performance.now() - startPerf).toFixed(2)
+              };
+            } else {
+              throw new Error(`未知的運算指令類型: ${msg.taskType}`);
+            }
+          } catch (err) {
+            result = {
+              ok: false,
+              taskType: msg.taskType,
+              error: err.message,
+              executionMs: +(performance.now() - startPerf).toFixed(2)
+            };
+          }
+
+          conn.send({
+            type: 'compute_result',
+            sentAt: msg.sentAt,
+            result
+          });
+        }
+      }
+
+      // =========================================================
+      // 6. Start Host Role
+      // =========================================================
+      async function startHostRole(code) {
+        state.role = 'host';
+        state.pairingCode = code;
+        state.isDestroyed = false;
+
+        el.viewLaunch.classList.add('hidden');
+        el.viewHost.classList.remove('hidden');
+        el.btnResetRole.classList.remove('hidden');
+        setStatus('connecting', '啟動相機與連線中...');
+
+        const hostId = hostPeerIdFromCode(code);
+        el.hostPeerInfo.textContent = `${code} (${hostId})`;
+
+        try {
+          await startHostCamera('environment');
+          addLog(el.hostLogs, '相機已就緒（預設後鏡頭）');
+        } catch (err) {
+          setStatus('error', '相機權限失敗');
+          showToast(`無法啟動相機：${err.message}`, 'error');
+          addLog(el.hostLogs, `相機錯誤: ${err.message}`);
+          return;
+        }
+
+        await requestWakeLock();
+        initHostPeer(hostId);
+      }
+
+      function initHostPeer(hostId) {
+        if (state.isDestroyed) return;
+        if (state.peer) {
+          try { state.peer.destroy(); } catch (_) {}
+        }
+
+        const peer = new Peer(hostId, PEER_CONFIG);
+        state.peer = peer;
+
+        peer.on('open', id => {
+          state.reconnectAttempts = 0;
+          setStatus('online', '舊手機待機中');
+          addLog(el.hostLogs, `PeerJS 信令已註冊: ${id}`);
+        });
+
+        peer.on('connection', conn => {
+          addLog(el.hostLogs, `收到主力手機連線請求: ${conn.peer}`);
+          state.hostConnections.set(conn.peer, { conn, call: null });
+          updateHostConnCount();
+
+          conn.on('data', data => handleHostCommand(conn, data));
+
+          conn.on('close', () => {
+            addLog(el.hostLogs, `主力手機已斷線: ${conn.peer}`);
+            const entry = state.hostConnections.get(conn.peer);
+            if (entry && entry.call) {
+              try { entry.call.close(); } catch (_) {}
+            }
+            state.hostConnections.delete(conn.peer);
+            updateHostConnCount();
+          });
+
+          conn.on('error', err => {
+            addLog(el.hostLogs, `DataChannel 錯誤: ${err.message}`);
+          });
+        });
+
+        peer.on('disconnected', () => {
+          if (state.isDestroyed) return;
+          setStatus('connecting', '信令斷線，自動重連中...');
+          addLog(el.hostLogs, 'PeerJS 信令伺服器斷線，嘗試 reconnect()...');
+          scheduleHostReconnect(hostId);
+        });
+
+        peer.on('error', err => {
+          if (state.isDestroyed) return;
+          addLog(el.hostLogs, `Peer 錯誤 (${err.type}): ${err.message}`);
+          if (err.type === 'unavailable-id') {
+            setStatus('error', '配對碼已被佔用，重試中');
+            showToast('此配對碼目前正在使用中或尚未釋放，3 秒後自動重試...', 'warn');
+            scheduleHostReconnect(hostId, true);
+          } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') {
+            setStatus('connecting', '網路不穩，重連中...');
+            scheduleHostReconnect(hostId, false);
+          }
+        });
+      }
+
+      function scheduleHostReconnect(hostId, recreate = false) {
+        if (state.isDestroyed || state.reconnectTimer) return;
+        state.reconnectAttempts += 1;
+        const delay = Math.min(2000 * state.reconnectAttempts, 10000);
+        state.reconnectTimer = setTimeout(() => {
+          state.reconnectTimer = null;
+          if (state.isDestroyed) return;
+          if (!recreate && state.peer && !state.peer.destroyed && state.peer.disconnected) {
+            try {
+              state.peer.reconnect();
+              return;
+            } catch (_) {}
+          }
+          initHostPeer(hostId);
+        }, delay);
+      }
+
+      function updateHostConnCount() {
+        const count = state.hostConnections.size;
+        el.hostConnInfo.textContent = count > 0 ? `已連線 (${count} 台主力手機)` : '等待主力手機連入...';
+      }
+
+      // =========================================================
+      // 7. Start Controller Role (Main Phone)
+      // =========================================================
+      function startCtrlRole(code) {
+        state.role = 'ctrl';
+        state.pairingCode = code;
+        state.isDestroyed = false;
+
+        el.viewLaunch.classList.add('hidden');
+        el.viewCtrl.classList.remove('hidden');
+        el.btnResetRole.classList.remove('hidden');
+        setStatus('connecting', '連線至信令伺服器...');
+
+        initCtrlPeer(code);
+      }
+
+      function initCtrlPeer(code) {
+        if (state.isDestroyed) return;
+        if (state.peer) {
+          try { state.peer.destroy(); } catch (_) {}
+        }
+
+        const ctrlId = ctrlPeerIdFromCode(code);
+        const peer = new Peer(ctrlId, PEER_CONFIG);
+        state.peer = peer;
+
+        peer.on('open', () => {
+          state.reconnectAttempts = 0;
+          addLog(el.ctrlLogs, '信令已連線，開始呼叫舊手機...');
+          connectToHost();
+        });
+
+        peer.on('call', call => {
+          addLog(el.ctrlLogs, '收到舊手機視訊推流，正在接聽...');
+          if (state.ctrlCall) {
+            try { state.ctrlCall.close(); } catch (_) {}
+          }
+          state.ctrlCall = call;
+          call.answer(); // Receive-only on controller (works cleanly on iOS Safari & Android Chrome)
+
+          call.on('stream', remoteStream => {
+            state.remoteStream = remoteStream;
+            el.ctrlVideo.srcObject = remoteStream;
+            el.ctrlVideo.muted = state.audioMuted;
+            el.ctrlVideo.play().catch(() => {});
+            el.ctrlPlaceholder.classList.add('hidden');
+            el.ctrlStreamBadge.textContent = '即時監看中';
+            setStatus('online', 'P2P 已連線');
+            addLog(el.ctrlLogs, '即時影像流已建立');
+          });
+
+          call.on('close', () => {
+            addLog(el.ctrlLogs, '視訊串流已關閉');
+            el.ctrlStreamBadge.textContent = '影像中斷';
+          });
+
+          call.on('error', err => {
+            addLog(el.ctrlLogs, `視訊接收錯誤: ${err.message}`);
+          });
+        });
+
+        peer.on('disconnected', () => {
+          if (state.isDestroyed) return;
+          setStatus('connecting', '信令斷線，重連中...');
+          addLog(el.ctrlLogs, 'PeerJS 信令斷線，嘗試自動重連...');
+          try {
+            peer.reconnect();
+          } catch (_) {
+            scheduleCtrlReconnect();
+          }
+        });
+
+        peer.on('error', err => {
+          if (state.isDestroyed) return;
+          addLog(el.ctrlLogs, `Peer 錯誤 (${err.type}): ${err.message}`);
+          if (err.type === 'peer-unavailable') {
+            el.ctrlWaitText.textContent = '尚未偵測到舊手機上線，將自動持續重試連線...';
+            setStatus('connecting', '等待舊手機上線...');
+            scheduleCtrlReconnect();
+          } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') {
+            setStatus('connecting', '網路不穩，自動重連中...');
+            scheduleCtrlReconnect();
+          }
+        });
+      }
+
+      function connectToHost() {
+        if (state.isDestroyed || !state.peer || state.peer.destroyed) return;
+        const hostId = hostPeerIdFromCode(state.pairingCode);
+
+        if (state.ctrlConn) {
+          try { state.ctrlConn.close(); } catch (_) {}
+        }
+
+        el.ctrlWaitText.textContent = `正在連線至舊手機 (${state.pairingCode})...`;
+        const conn = state.peer.connect(hostId, { reliable: true });
+        state.ctrlConn = conn;
+
+        conn.on('open', () => {
+          state.reconnectAttempts = 0;
+          state.lastPongAt = Date.now();
+          setStatus('online', '控制通道已建立');
+          addLog(el.ctrlLogs, 'DataChannel 已開啟，請求舊手機推流');
+          conn.send({ type: 'ctrl_ready' });
+          startHeartbeat();
+        });
+
+        conn.on('data', msg => handleCtrlMessage(msg));
+
+        conn.on('close', () => {
+          if (state.isDestroyed) return;
+          stopHeartbeat();
+          setStatus('connecting', '連線中斷，自動重連中...');
+          el.ctrlPlaceholder.classList.remove('hidden');
+          el.ctrlWaitText.textContent = '連線中斷，正在嘗試重新連線...';
+          addLog(el.ctrlLogs, 'DataChannel 已關閉，準備自動重連');
+          scheduleCtrlReconnect();
+        });
+
+        conn.on('error', err => {
+          addLog(el.ctrlLogs, `DataChannel 錯誤: ${err.message}`);
+        });
+      }
+
+      function scheduleCtrlReconnect() {
+        if (state.isDestroyed || state.reconnectTimer) return;
+        state.reconnectAttempts += 1;
+        const delay = Math.min(2500 + state.reconnectAttempts * 1000, 10000);
+        state.reconnectTimer = setTimeout(() => {
+          state.reconnectTimer = null;
+          if (state.isDestroyed) return;
+          if (!state.peer || state.peer.destroyed) {
+            initCtrlPeer(state.pairingCode);
+          } else if (state.peer.disconnected) {
+            try { state.peer.reconnect(); } catch (_) { initCtrlPeer(state.pairingCode); }
+          } else {
+            connectToHost();
+          }
+        }, delay);
+      }
+
+      function startHeartbeat() {
+        stopHeartbeat();
+        state.heartbeatTimer = setInterval(() => {
+          if (!state.ctrlConn || !state.ctrlConn.open) return;
+          if (Date.now() - state.lastPongAt > 12000) {
+            addLog(el.ctrlLogs, '心跳逾時，觸發自動重連...');
+            stopHeartbeat();
+            scheduleCtrlReconnect();
+            return;
+          }
+          try {
+            state.ctrlConn.send({ type: 'ping', sentAt: Date.now() });
+          } catch (_) {}
+        }, 4000);
+      }
+
+      function stopHeartbeat() {
+        if (state.heartbeatTimer) {
+          clearInterval(state.heartbeatTimer);
+          state.heartbeatTimer = null;
+        }
+      }
+
+      function sendCtrlCommand(payload) {
+        if (!state.ctrlConn || !state.ctrlConn.open) {
+          showToast('尚未連線至舊手機，請稍候或點擊強制重連', 'warn');
+          return false;
+        }
+        state.ctrlConn.send(payload);
+        return true;
+      }
+
+      function handleCtrlMessage(msg) {
+        if (!msg || !msg.type) return;
+
+        if (msg.type === 'pong') {
+          state.lastPongAt = Date.now();
+          return;
+        }
+
+        if (msg.type === 'command_ack') {
+          if (msg.command === 'switch_camera') {
+            if (msg.ok) {
+              showToast(`舊手機已切換為${msg.facingMode === 'environment' ? '後鏡頭' : '前鏡頭'}`, 'success');
+              addLog(el.ctrlLogs, `鏡頭已切換為 ${msg.facingMode}`);
+            } else {
+              showToast(`切換鏡頭失敗：${msg.error}`, 'error');
+            }
+          } else if (msg.command === 'toggle_torch') {
+            if (msg.ok) {
+              state.remoteTorchOn = msg.torchOn;
+              el.btnRemoteTorch.textContent = msg.torchOn ? '補光燈：開' : '補光燈：關';
+              showToast(msg.torchOn ? '已開啟舊手機補光燈' : '已關閉舊手機補光燈', 'success');
+            } else {
+              showToast(msg.error || '補光燈控制失敗', 'warn');
+              addLog(el.ctrlLogs, `補光燈不支援或失敗: ${msg.error}`);
+            }
+          } else if (msg.command === 'capture_snapshot' && !msg.ok) {
+            showToast(`截圖失敗：${msg.error}`, 'error');
+          }
+          return;
+        }
+
+        if (msg.type === 'snapshot_chunk') {
+          let buf = state.snapshotBuffers.get(msg.id);
+          if (!buf) {
+            buf = { chunks: new Array(msg.total), received: 0, total: msg.total, width: msg.width, height: msg.height };
+            state.snapshotBuffers.set(msg.id, buf);
+          }
+          if (!buf.chunks[msg.index]) {
+            buf.chunks[msg.index] = msg.data;
+            buf.received += 1;
+          }
+          if (buf.received === buf.total) {
+            const fullDataUrl = buf.chunks.join('');
+            state.snapshotBuffers.delete(msg.id);
+            triggerSnapshotDownload(fullDataUrl, buf.width, buf.height);
+          }
+          return;
+        }
+
+        if (msg.type === 'status_result') {
+          const rtt = msg.sentAt ? (Date.now() - msg.sentAt) : '-';
+          const d = msg.data || {};
+          el.ctrlStatusPanel.classList.remove('hidden');
+          el.statBattery.textContent = d.battery || '未知';
+          el.statNetwork.textContent = d.network || '未知';
+          el.statCamera.textContent = `${d.resolution || '-'} (${d.facingMode || '-'})`;
+          el.statLatency.textContent = `${rtt} ms / ${d.wakeLockActive ? '防休眠中' : '未鎖定'}`;
+          addLog(el.ctrlLogs, `已更新舊手機系統狀態 (RTT: ${rtt}ms)`);
+          showToast('已取得舊手機系統狀態', 'success');
+          return;
+        }
+
+        if (msg.type === 'compute_result') {
+          const rtt = msg.sentAt ? (Date.now() - msg.sentAt) : null;
+          const output = {
+            roundTripLatencyMs: rtt,
+            hostResponse: msg.result
+          };
+          el.computeResult.textContent = JSON.stringify(output, null, 2);
+          addLog(el.ctrlLogs, `收到遠端運算結果 (RTT: ${rtt}ms)`);
+        }
+      }
+
+      function triggerSnapshotDownload(dataUrl, width, height) {
+        const a = document.createElement('a');
+        const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        a.href = dataUrl;
+        a.download = `p2p-snapshot-${ts}.jpg`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast(`已下載高畫質截圖 (${width}x${height})`, 'success');
+        addLog(el.ctrlLogs, `高畫質截圖下載完成 (${width}x${height})`);
+      }
+
+      // =========================================================
+      // 8. Reset & Cleanup
+      // =========================================================
+      function resetAll() {
+        state.isDestroyed = true;
+        stopHeartbeat();
+        if (state.reconnectTimer) {
+          clearTimeout(state.reconnectTimer);
+          state.reconnectTimer = null;
+        }
+        if (state.localStream) {
+          state.localStream.getTracks().forEach(t => t.stop());
+          state.localStream = null;
+        }
+        if (state.wakeLock) {
+          try { state.wakeLock.release(); } catch (_) {}
+          state.wakeLock = null;
+        }
+        state.hostConnections.forEach(entry => {
+          try { if (entry.call) entry.call.close(); } catch (_) {}
+          try { if (entry.conn) entry.conn.close(); } catch (_) {}
+        });
+        state.hostConnections.clear();
+
+        if (state.ctrlCall) {
+          try { state.ctrlCall.close(); } catch (_) {}
+          state.ctrlCall = null;
+        }
+        if (state.ctrlConn) {
+          try { state.ctrlConn.close(); } catch (_) {}
+          state.ctrlConn = null;
+        }
+        if (state.peer) {
+          try { state.peer.destroy(); } catch (_) {}
+          state.peer = null;
+        }
+
+        el.hostVideo.srcObject = null;
+        el.ctrlVideo.srcObject = null;
+        el.viewHost.classList.add('hidden');
+        el.viewCtrl.classList.add('hidden');
+        el.viewLaunch.classList.remove('hidden');
+        el.btnResetRole.classList.add('hidden');
+        el.ctrlStatusPanel.classList.add('hidden');
+        el.ctrlPlaceholder.classList.remove('hidden');
+        closeOledBlackout();
+        setStatus('', '未連線');
+        state.role = null;
+      }
+
+      // =========================================================
+      // 9. Event Listeners
+      // =========================================================
+      el.pairingInput.addEventListener('input', validatePairingCode);
+      el.btnGenCode.addEventListener('click', generateRandomCode);
+      el.btnResetRole.addEventListener('click', resetAll);
+
+      el.btnRoleHost.addEventListener('click', () => {
+        const code = validatePairingCode();
+        if (!code) {
+          showToast('請輸入至少 8 碼的安全配對碼', 'error');
+          el.pairingInput.focus();
+          return;
+        }
+        try { localStorage.setItem('p2p_cam_last_code', code); } catch (_) {}
+        startHostRole(code);
+      });
+
+      el.btnRoleCtrl.addEventListener('click', () => {
+        const code = validatePairingCode();
+        if (!code) {
+          showToast('請輸入至少 8 碼的安全配對碼', 'error');
+          el.pairingInput.focus();
+          return;
+        }
+        try { localStorage.setItem('p2p_cam_last_code', code); } catch (_) {}
+        startCtrlRole(code);
+      });
+
+      // Host controls
+      el.btnOledMode.addEventListener('click', openOledBlackout);
+      el.oledOverlay.addEventListener('click', ev => {
+        if (ev.target === el.oledExitBtn) return;
+        el.oledExitBtn.classList.remove('hidden');
+        el.oledHint.classList.add('revealed');
+        if (state.oledTimer) clearTimeout(state.oledTimer);
+        state.oledTimer = setTimeout(() => {
+          el.oledExitBtn.classList.add('hidden');
+          el.oledHint.classList.remove('revealed');
+        }, 4000);
+      });
+      el.oledExitBtn.addEventListener('click', closeOledBlackout);
+
+      el.btnHostSwitchCam.addEventListener('click', async () => {
+        const nextFacing = state.facingMode === 'environment' ? 'user' : 'environment';
+        try {
+          await startHostCamera(nextFacing);
+          addLog(el.hostLogs, `本機切換鏡頭為 ${nextFacing}`);
+        } catch (err) {
+          showToast(`切換失敗：${err.message}`, 'error');
+        }
+      });
+
+      // Controller controls
+      el.btnToggleAudio.addEventListener('click', () => {
+        state.audioMuted = !state.audioMuted;
+        el.ctrlVideo.muted = state.audioMuted;
+        el.btnToggleAudio.textContent = state.audioMuted ? '聲音：靜音' : '聲音：開啟';
+      });
+
+      el.btnFullscreen.addEventListener('click', () => {
+        const target = el.ctrlVideoWrapper;
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          if (target.requestFullscreen) target.requestFullscreen();
+          else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+          else if (el.ctrlVideo.webkitEnterFullscreen) el.ctrlVideo.webkitEnterFullscreen();
+        } else {
+          if (document.exitFullscreen) document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
+      });
+
+      el.btnRemoteSwitchCam.addEventListener('click', () => {
+        sendCtrlCommand({ type: 'switch_camera' });
+      });
+
+      el.btnRemoteTorch.addEventListener('click', () => {
+        sendCtrlCommand({ type: 'toggle_torch' });
+      });
+
+      el.btnRemoteSnapshot.addEventListener('click', () => {
+        if (sendCtrlCommand({ type: 'capture_snapshot' })) {
+          showToast('已發送截圖指令，傳輸中...', 'info');
+        }
+      });
+
+      el.btnRemoteStatus.addEventListener('click', () => {
+        sendCtrlCommand({ type: 'get_status', sentAt: Date.now() });
+      });
+
+      el.computeTaskType.addEventListener('change', () => {
+        const val = el.computeTaskType.value;
+        el.computeApiRow.classList.toggle('hidden', val !== 'fetch_api');
+        el.computeCustomRow.classList.toggle('hidden', val !== 'custom_json');
+      });
+
+      el.btnRunCompute.addEventListener('click', () => {
+        const taskType = el.computeTaskType.value;
+        const msg = {
+          type: 'compute_task',
+          taskType,
+          sentAt: Date.now()
+        };
+
+        if (taskType === 'fetch_api') {
+          msg.url = el.computeApiUrl.value.trim();
+        } else if (taskType === 'custom_json') {
+          try {
+            msg.payload = JSON.parse(el.computeCustomPayload.value);
+          } catch (err) {
+            showToast('自訂 JSON 格式錯誤，請檢查語法', 'error');
+            return;
+          }
+        }
+
+        if (sendCtrlCommand(msg)) {
+          el.computeResult.textContent = '{ "status": "已發送，等待舊手機回傳結果..." }';
+        }
+      });
+
+      el.btnReconnectManual.addEventListener('click', () => {
+        if (state.reconnectTimer) {
+          clearTimeout(state.reconnectTimer);
+          state.reconnectTimer = null;
+        }
+        state.reconnectAttempts = 0;
+        connectToHost();
+        showToast('正在手動重新連線...', 'info');
+      });
+
+      // Init on load
+      checkHttpsEnvironment();
+      try {
+        const saved = localStorage.getItem('p2p_cam_last_code');
+        if (saved && saved.length >= MIN_CODE_LENGTH) {
+          el.pairingInput.value = saved;
+          validatePairingCode();
+        }
+      } catch (_) {}
+    })();
+  </script>
+</body>
+</html>
